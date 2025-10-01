@@ -2,17 +2,27 @@ package com.system.batch.batch_study
 
 import org.springframework.batch.core.Job
 import org.springframework.batch.core.Step
+import org.springframework.batch.core.configuration.annotation.StepScope
+import org.springframework.batch.core.converter.JobParametersConverter
+import org.springframework.batch.core.converter.JsonJobParametersConverter
 import org.springframework.batch.core.job.builder.JobBuilder
 import org.springframework.batch.core.repository.JobRepository
 import org.springframework.batch.core.step.builder.StepBuilder
 import org.springframework.batch.core.step.tasklet.Tasklet
 import org.springframework.batch.repeat.RepeatStatus
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.transaction.PlatformTransactionManager
 
 @Configuration
 class TerminatorConfig {
+
+    @Bean
+    fun jobParametersConverter(): JobParametersConverter {
+        return JsonJobParametersConverter()
+    }
+
     @Bean
     fun terminatorJob(jobRepository: JobRepository, terminationTimeStep: Step): Job {
         return JobBuilder("terminatorJob", jobRepository)
@@ -24,38 +34,24 @@ class TerminatorConfig {
     fun terminationTimeStep(
         jobRepository: JobRepository,
         transactionManager: PlatformTransactionManager,
-        terminatorClassTasklet: Tasklet
+        terminatorTaskletV2: Tasklet
     ): Step {
         return StepBuilder("terminationTimeStep", jobRepository)
-            .tasklet(terminatorClassTasklet, transactionManager)
+            .tasklet(terminatorTaskletV2, transactionManager)
             .build()
     }
 
     @Bean
-    fun terminatorClassTasklet(
-        infiltrationParams: SystemInfiltrationParameters,
+    @StepScope
+    fun terminatorTaskletV2(
+        @Value("#{jobParameters['infiltrationTargets']}") infiltrationTargets: String,
     ): Tasklet {
         return Tasklet { contribution, chunkContext ->
-            println("⚔️ 시스템 침투 작전 초기화!")
-            println("임무 코드네임: {${infiltrationParams.missionName}}")
-            println("보안 레벨: {${infiltrationParams.securityLevel}}")
-            println("작전 지휘관: {${infiltrationParams.operationCommander}}")
-
-            // 보안 레벨에 따른 침투 난이도 계산
-            val baseInfiltrationTime = 60 // 기본 침투 시간 (분)
-            val infiltrationMultiplier = when (infiltrationParams.securityLevel) {
-                1 -> 1
-                2 -> 2
-                3 -> 4
-                4 -> 8
-                else -> 1
-            }
-
-            val totalInfiltrationTime = baseInfiltrationTime * infiltrationMultiplier
-
-            println("💥 시스템 해킹 난이도 분석 중...")
-            println("🕒 예상 침투 시간: {$totalInfiltrationTime}분")
-            println("🏆 시스템 장악 준비 완료!")
+            val targets = infiltrationTargets.split(",")
+            println("⚡ 침투 작전 개시")
+            println("첫 번째 타겟: {${targets[0]}} 침투 시작")
+            println("마지막 타겟: {${targets[1]}} 에서 집결")
+            println("🎯 임무 전달 완료")
             RepeatStatus.FINISHED
         }
     }
