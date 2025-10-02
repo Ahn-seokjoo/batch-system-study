@@ -7,9 +7,12 @@ spring:
     jdbc:
       initialize-schema: always
     job:
-      name: helloWorldJob
+      name: victimRecordJob
   datasource:
-    url: jdbc:postgresql://localhost:5433/postgres
+    url: jdbc:postgresql://localhost:5433/postgres?reWriteBatchedInserts=true
     driver-class-name: org.postgresql.Driver
     username: root
     password: password
+logging:
+  level:
+    org.springframework.batch.item.database: DEBUG
