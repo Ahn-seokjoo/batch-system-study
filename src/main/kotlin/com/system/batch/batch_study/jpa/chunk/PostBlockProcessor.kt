@@ -13,10 +13,10 @@ class PostBlockProcessor : ItemProcessor<Post, BlockedPost> {
         val blockScore = calculateBlockScore(post.reports)
         if (blockScore >= 7.0) {
             return BlockedPost(
-                post.id,
+                postId = post.id,
                 writer = post.writer,
                 title = post.title,
-                repeatCount = post.reports.size,
+                reportCount = post.reports.size,
                 blockScore = blockScore,
                 blockedAt = LocalDateTime.now(),
             )

@@ -9,6 +9,7 @@ import jakarta.persistence.NamedQuery
 import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import org.hibernate.annotations.BatchSize
+import java.time.LocalDateTime
 
 @Entity
 @Table(name = "posts")
@@ -20,6 +21,8 @@ class Post(
     var title: String,
     var content: String,
     var writer: String,
+
+    var blockedAt: LocalDateTime,
 
     @OneToMany(mappedBy = "post", fetch = FetchType.EAGER)
     @BatchSize(size = 5)

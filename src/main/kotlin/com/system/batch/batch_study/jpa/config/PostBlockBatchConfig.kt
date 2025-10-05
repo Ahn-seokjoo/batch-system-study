@@ -11,14 +11,15 @@ import org.springframework.batch.core.job.builder.JobBuilder
 import org.springframework.batch.core.repository.JobRepository
 import org.springframework.batch.core.step.builder.StepBuilder
 import org.springframework.batch.item.ItemWriter
+import org.springframework.batch.item.database.JpaItemWriter
 import org.springframework.batch.item.database.JpaPagingItemReader
+import org.springframework.batch.item.database.builder.JpaItemWriterBuilder
 import org.springframework.batch.item.database.builder.JpaPagingItemReaderBuilder
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 /**
  *  ./gradlew bootRun --args="--spring.batch.job.name=postBlockBatchJob startDateTime=2025-10-01T14:30:00,java.time.LocalDateTime endDateTime=2025-10-05T18:00:00,java.time.LocalDateTime"
@@ -60,7 +61,8 @@ class PostBlockBatchConfig(
         return JpaPagingItemReaderBuilder<Post>()
             .name("postBlockReader")
             .entityManagerFactory(entityManagerFactory)
-            .queryString("""
+            .queryString(
+                """
                 SELECT DISTINCT p FROM Post p 
                 JOIN p.reports r
                 WHERE r.reportedAt >= :startDateTime AND r.reportedAt < :endDateTime
@@ -79,18 +81,10 @@ class PostBlockBatchConfig(
     }
 
     @Bean
-    fun postBlockItemWriter(): ItemWriter<BlockedPost> {
-        return ItemWriter<BlockedPost> { chunk ->
-            chunk.items.forEach { blockedPost ->
-                println(
-                    "💀 TERMINATED: [ID:${blockedPost.postId}}] '{${blockedPost.title}}' by {${blockedPost.writer}} | 신고:{${blockedPost.repeatCount}}건 | 점수:{${
-                        String.format(
-                            "%.2f",
-                            blockedPost.blockScore
-                        )
-                    }} | kill -9 at {${blockedPost.blockedAt.format(DateTimeFormatter.ofPattern("HH:mm:ss"))}}",
-                );
-            }
-        }
+    fun postBlockItemWriter(): JpaItemWriter<BlockedPost> {
+        return JpaItemWriterBuilder<BlockedPost>()
+            .entityManagerFactory(entityManagerFactory)
+            .usePersist(true) // 저장시 persist => 새 데이터 추가 ? or merge => 기존 데이터 변경?
+            .build()
     }
 }
