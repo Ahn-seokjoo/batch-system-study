@@ -11,9 +11,8 @@ import org.springframework.batch.core.job.builder.JobBuilder
 import org.springframework.batch.core.repository.JobRepository
 import org.springframework.batch.core.step.builder.StepBuilder
 import org.springframework.batch.item.ItemWriter
-import org.springframework.batch.item.database.JpaCursorItemReader
-import org.springframework.batch.item.database.builder.JpaCursorItemReaderBuilder
-import org.springframework.batch.item.database.orm.JpaNamedQueryProvider
+import org.springframework.batch.item.database.JpaPagingItemReader
+import org.springframework.batch.item.database.builder.JpaPagingItemReaderBuilder
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -21,6 +20,9 @@ import org.springframework.transaction.PlatformTransactionManager
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
+/**
+ *  ./gradlew bootRun --args="--spring.batch.job.name=postBlockBatchJob startDateTime=2025-10-01T14:30:00,java.time.LocalDateTime endDateTime=2025-10-05T18:00:00,java.time.LocalDateTime"
+ */
 @Configuration
 class PostBlockBatchConfig(
     private val jobRepository: JobRepository,
@@ -37,7 +39,7 @@ class PostBlockBatchConfig(
 
     @Bean
     fun postBlockStep(
-        postBlockReader: JpaCursorItemReader<Post>,
+        postBlockReader: JpaPagingItemReader<Post>,
         postBlockProcessor: PostBlockProcessor,
         postBlockWriter: ItemWriter<BlockedPost>,
     ): Step {
@@ -54,15 +56,26 @@ class PostBlockBatchConfig(
     fun postBlockReader(
         @Value("#{jobParameters['startDateTime']}") startDateTime: LocalDateTime,
         @Value("#{jobParameters['endDateTime']}") endDateTime: LocalDateTime,
-    ): JpaCursorItemReader<Post> {
-        return JpaCursorItemReaderBuilder<Post>()
+    ): JpaPagingItemReader<Post> {
+        return JpaPagingItemReaderBuilder<Post>()
             .name("postBlockReader")
             .entityManagerFactory(entityManagerFactory)
-            .queryProvider(createQueryProvider())
-            .hintValues(mapOf("org.hibernate.fetchSize" to 100))
+            .queryString("""
+                SELECT DISTINCT p FROM Post p 
+                JOIN p.reports r
+                WHERE r.reportedAt >= :startDateTime AND r.reportedAt < :endDateTime
+                ORDER BY p.id ASC
+            """.trimIndent()
+            )
             .parameterValues(
-                mapOf("startDateTime" to startDateTime, "endDateTime" to endDateTime)
-            ).build()
+                mapOf(
+                    "startDateTime" to startDateTime,
+                    "endDateTime" to endDateTime
+                )
+            )
+            .pageSize(5)
+            .transacted(false)
+            .build()
     }
 
     @Bean
@@ -78,13 +91,6 @@ class PostBlockBatchConfig(
                     }} | kill -9 at {${blockedPost.blockedAt.format(DateTimeFormatter.ofPattern("HH:mm:ss"))}}",
                 );
             }
-        }
-    }
-
-    fun createQueryProvider(): JpaNamedQueryProvider<Post> {
-        return JpaNamedQueryProvider<Post>().apply {
-            setEntityClass(Post::class.java)
-            setNamedQuery("Post.findByReportsReportedAtBetween")
         }
     }
 }
