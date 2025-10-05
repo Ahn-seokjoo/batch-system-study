@@ -18,10 +18,10 @@ import org.springframework.transaction.PlatformTransactionManager
 @Configuration
 class TerminatorConfig {
 
-    @Bean
-    fun jobParametersConverter(): JobParametersConverter {
-        return JsonJobParametersConverter()
-    }
+    // @Bean
+    // fun jobParametersConverter(): JobParametersConverter {
+    //     return JsonJobParametersConverter()
+    // }
 
     @Bean
     fun terminatorJob(jobRepository: JobRepository, terminationTimeStep: Step): Job {
