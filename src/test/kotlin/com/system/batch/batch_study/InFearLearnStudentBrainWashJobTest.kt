@@ -11,12 +11,16 @@ import org.junit.jupiter.api.io.TempDir
 import org.springframework.batch.core.BatchStatus
 import org.springframework.batch.core.ExitStatus
 import org.springframework.batch.core.Job
+import org.springframework.batch.core.JobExecution
+import org.springframework.batch.core.StepExecution
+import org.springframework.batch.test.ExecutionContextTestUtils
 import org.springframework.batch.test.JobLauncherTestUtils
 import org.springframework.batch.test.context.SpringBatchTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -84,5 +88,51 @@ class InFearLearnStudentBrainWashJobTest @Autowired constructor(
                 student.currentLecture, student.instructor, student.persuasionMethod
             )
         }
+    }
+
+    @Test
+    @DisplayName("Step 실행 후 추력 파일 및 컨텍스트 검증")
+    fun shouldExecuteBrainwashStepAndVerifyOutput(
+        @TempDir tempDir: Path,
+    ) {
+        insertTestStudents()
+
+        val jobParameters = jobLauncherTestUtils.uniqueJobParametersBuilder
+            .addString("filePath", tempDir.toString())
+            .toJobParameters()
+
+        val jobExecution = jobLauncherTestUtils.launchStep("inFearLearnStudentsBrainWashStep", jobParameters)
+
+        val stepExecution = jobExecution.stepExecutions.iterator().next()
+        verifyStepExecution(stepExecution)
+        verifyExecutionContextPromotion(jobExecution)
+        verifyFileOutput(tempDir)
+    }
+
+    private fun verifyStepExecution(stepExecution: StepExecution) {
+        assertThat(stepExecution.status).isEqualTo(BatchStatus.COMPLETED)
+        assertThat(stepExecution.writeCount).isEqualTo(students.count() - 1L)
+        assertThat(stepExecution.filterCount).isEqualTo(1)
+    }
+
+    private fun verifyExecutionContextPromotion(jobExecution: JobExecution) {
+        val brainWashedVictimCount =
+            ExecutionContextTestUtils.getValueFromJob<Long>(jobExecution, "brainwashedVictimCount")
+        val brainWashResistanceCount =
+            ExecutionContextTestUtils.getValueFromJob<Long>(jobExecution, "brainwashResistanceCount")
+
+        assertThat(brainWashedVictimCount).isEqualTo(students.count() - 1L)
+        assertThat(brainWashResistanceCount).isEqualTo(1)
+    }
+
+    @Throws(IOException::class)
+    private fun verifyFileOutput(actualPath: Path) {
+        val expectedFile = Paths.get("src/test/resources/expected_brainwashed_victims.jsonl")
+        val actualFile = actualPath.resolve("brainwashed_victims.jsonl")
+
+        val expectedLines = Files.readAllLines(expectedFile)
+        val actualLines = Files.readAllLines(actualFile)
+
+        Assertions.assertLinesMatch(expectedLines, actualLines)
     }
 }
