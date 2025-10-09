@@ -13,6 +13,7 @@ import org.springframework.batch.core.ExitStatus
 import org.springframework.batch.core.Job
 import org.springframework.batch.core.JobExecution
 import org.springframework.batch.core.StepExecution
+import org.springframework.batch.item.ExecutionContext
 import org.springframework.batch.test.ExecutionContextTestUtils
 import org.springframework.batch.test.JobLauncherTestUtils
 import org.springframework.batch.test.context.SpringBatchTest
@@ -134,5 +135,24 @@ class InFearLearnStudentBrainWashJobTest @Autowired constructor(
         val actualLines = Files.readAllLines(actualFile)
 
         Assertions.assertLinesMatch(expectedLines, actualLines)
+    }
+
+    @Test
+    @DisplayName("통계 Step 실행 후 성공률 계산 확인")
+    fun shouldExecuteBrainwashStepAndVerifyStep() {
+        val jobExecutionContext = ExecutionContext().apply {
+            putLong("brainwashedVictimCount", students.count() - 1L)
+            putLong("brainwashResistanceCount", 1L)
+        }
+
+        val stepJobExecution = jobLauncherTestUtils.launchStep("brainwashStatisticsStep", jobExecutionContext)
+
+        val stepExecutions = stepJobExecution.stepExecutions
+        val stepExecution = stepExecutions.iterator().next()
+
+        assertThat(stepExecution.status).isEqualTo(BatchStatus.COMPLETED)
+
+        val brainwashSuccessRate = ExecutionContextTestUtils.getValueFromStep<Double>(stepExecution, "brainwashSuccessRate")
+        assertThat(brainwashSuccessRate).isEqualTo(80.0)
     }
 }

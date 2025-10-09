@@ -133,7 +133,7 @@ class InfearLearnStudentsBrainWashConfig(
 
     @Bean
     fun brainWashStatisticsStep(): Step {
-        return StepBuilder("brainWashStatisticsStep", jobRepository)
+        return StepBuilder("brainwashStatisticsStep", jobRepository)
             .tasklet(BrainwashedStatisticsTasklet(), transactionManager)
             .build()
     }
