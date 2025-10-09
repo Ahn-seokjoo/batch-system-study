@@ -4,10 +4,15 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.batch.core.Job
 import org.springframework.batch.core.Step
+import org.springframework.batch.core.StepContribution
 import org.springframework.batch.core.configuration.annotation.StepScope
 import org.springframework.batch.core.job.builder.JobBuilder
+import org.springframework.batch.core.listener.CompositeStepExecutionListener
+import org.springframework.batch.core.listener.ExecutionContextPromotionListener
 import org.springframework.batch.core.repository.JobRepository
+import org.springframework.batch.core.scope.context.ChunkContext
 import org.springframework.batch.core.step.builder.StepBuilder
+import org.springframework.batch.core.step.tasklet.Tasklet
 import org.springframework.batch.item.ItemProcessor
 import org.springframework.batch.item.database.JdbcPagingItemReader
 import org.springframework.batch.item.database.Order
@@ -15,6 +20,7 @@ import org.springframework.batch.item.database.builder.JdbcPagingItemReaderBuild
 import org.springframework.batch.item.file.FlatFileItemWriter
 import org.springframework.batch.item.file.builder.FlatFileItemWriterBuilder
 import org.springframework.batch.item.file.transform.LineAggregator
+import org.springframework.batch.repeat.RepeatStatus
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -32,19 +38,25 @@ class InfearLearnStudentsBrainWashConfig(
 ) {
 
     @Bean
-    fun inFearLearnStudentsBrainWashJob(): Job {
+    fun inFearLearnStudentsBrainWashJob(
+        inFearLearnStudentsBrainWashStep: Step,
+    ): Job {
         return JobBuilder("inFearLearnStudentsBrainWashJob", jobRepository)
-            .start(inFearLearnStudentsBrainWashStep())
+            .start(inFearLearnStudentsBrainWashStep)
+            .next(brainWashStatisticsStep())
             .build()
     }
 
     @Bean
-    fun inFearLearnStudentsBrainWashStep(): Step {
+    fun inFearLearnStudentsBrainWashStep(
+        compositeStepExecutionListener: CompositeStepExecutionListener,
+    ): Step {
         return StepBuilder("inFearLearnStudentsBrainWashStep", jobRepository)
             .chunk<InFearLearnStudents?, BrainwashedVictim?>(10, transactionManager)
             .reader(inFearLearnStudentsReader())
             .processor(brainwashProcessor())
             .writer(brainwashedVictimWriter(null))
+            .listener(compositeStepExecutionListener)
             .build()
     }
 
@@ -116,6 +128,57 @@ class InfearLearnStudentsBrainWashConfig(
                 "TERMINATE_YOUR_EXCUSES" -> "변명을 종료하라... 지금 당장 배치를 배워라 💀"
                 else -> "배치 따위 필요없어"
             }
+        }
+    }
+
+    @Bean
+    fun brainWashStatisticsStep(): Step {
+        return StepBuilder("brainWashStatisticsStep", jobRepository)
+            .tasklet(BrainwashedStatisticsTasklet(), transactionManager)
+            .build()
+    }
+
+    class BrainwashedStatisticsTasklet : Tasklet {
+        override fun execute(
+            contribution: StepContribution,
+            chunkContext: ChunkContext
+        ): RepeatStatus {
+            val jobExecution = chunkContext.stepContext.stepExecution.jobExecution
+            val jobContext = jobExecution.executionContext
+
+            val victimCount = jobContext.getLong("brainwashedVictimCount", 0L)
+            val resistanceCount = jobContext.getLong("brainwashResistanceCount", 0L)
+            val totalCount = victimCount + resistanceCount
+
+            val successRate = if (totalCount > 0) victimCount.toDouble() / totalCount * 100 else 0.0
+
+            println("💀 세뇌 작전 통계 💀");
+            println("총 대상자: ${totalCount}명");
+            println("세뇌 성공: ${victimCount}명");
+            println("세뇌 저항: ${resistanceCount}명");
+            println("세뇌 성공률: $successRate");
+
+            chunkContext.stepContext.stepExecution.executionContext.putDouble("brainwashSuccessRate", successRate)
+            return RepeatStatus.FINISHED
+        }
+    }
+
+    @Bean
+    fun executionContextListener(): ExecutionContextPromotionListener {
+        val listener = ExecutionContextPromotionListener()
+        listener.setKeys(arrayOf("brainwashedVictimCount", "brainwashResistanceCount"))
+        return listener
+    }
+
+    @Bean
+    fun compositeStepExecutionListener(
+        executionContextListener: ExecutionContextPromotionListener,
+        brainwashStatisticsListener: BrainWashStatisticsListener,
+    ): CompositeStepExecutionListener {
+        return CompositeStepExecutionListener().apply {
+            setListeners(
+                arrayOf(executionContextListener, brainwashStatisticsListener)
+            )
         }
     }
 
